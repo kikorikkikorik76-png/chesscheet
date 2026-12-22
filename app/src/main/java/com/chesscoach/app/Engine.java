@@ -26,6 +26,7 @@ public class Engine {
         send("uci");
         waitFor("uciok");
         send("setoption name Hash value 32");
+        send("setoption name Threads value " + Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
         ready();
     }
 

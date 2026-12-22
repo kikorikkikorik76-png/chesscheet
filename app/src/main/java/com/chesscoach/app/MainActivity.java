@@ -31,6 +31,9 @@ public class MainActivity extends Activity {
     private boolean userWhite = true, hints;
     private int elo;
     private String comment = "";
+    private String cachedFen;          // разбор текущей позиции, чтобы не считать дважды
+    private Engine.Result cached;
+    private float grabX, grabY;
     private volatile int game; // растёт при новой партии и отмене: старые ответы выбрасываются
 
     @Override protected void onCreate(Bundle b) {
@@ -106,7 +109,27 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         labels();
+        root.setClipChildren(false);
+        talk.setClipChildren(false);
+        talk.setClipToPadding(false);
+        talk.setZ(dp(20)); // персонаж поверх доски, когда его тащат
+        face.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    grabX = e.getRawX() - v.getTranslationX();
+                    grabY = e.getRawY() - v.getTranslationY();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    v.setTranslationX(e.getRawX() - grabX);
+                    v.setTranslationY(e.getRawY() - grabY);
+                }
+                return true;
+            }
+        });
         newGame(true);
+        background(new Job() { public Runnable run() throws Exception {
+            engine();
+            return new Runnable() { public void run() {} };
+        } });
     }
 
     private void labels() {
@@ -161,6 +184,16 @@ public class MainActivity extends Activity {
         return engine;
     }
 
+    /** Вызывать только из фонового потока. */
+    private Engine.Result analyse(Board b) throws Exception {
+        String fen = b.fen();
+        if (!fen.equals(cachedFen)) {
+            cached = engine().analyse(fen, 350);
+            cachedFen = fen;
+        }
+        return cached;
+    }
+
     private interface Job { Runnable run() throws Exception; }
 
     /** Считает в фоне, результат применяет на экране, если партия не сменилась. */
@@ -185,12 +218,12 @@ public class MainActivity extends Activity {
         if (!hints) { say(comment, false); return; }
         final Board b = board().copy();
         background(new Job() { public Runnable run() throws Exception {
-            Engine.Result now = engine().analyse(b.fen(), 500);
+            Engine.Result now = analyse(b);
             Board.Move threat = null;
             int ifPass = 0;
             if (!b.inCheck(b.white)) {
                 Board passed = Coach.passed(b);
-                Engine.Result r = engine().analyse(passed.fen(), 500);
+                Engine.Result r = engine().analyse(passed.fen(), 250);
                 threat = passed.find(r.best);
                 ifPass = r.score;
             }
@@ -227,8 +260,8 @@ public class MainActivity extends Activity {
         final String over = Coach.result(board(), keys());
         final Board after = board().copy();
         background(new Job() { public Runnable run() throws Exception {
-            Engine.Result best = engine().analyse(before.fen(), 700);
-            Engine.Result next = over == null ? engine().analyse(after.fen(), 700) : null;
+            Engine.Result best = analyse(before);
+            Engine.Result next = over == null ? engine().analyse(after.fen(), 350) : null;
             final String text = coach.review(before, m, best.score,
                     next == null ? 0 : -next.score, m.uci().equals(best.best),
                     next == null ? null : after.find(next.best));
@@ -246,7 +279,7 @@ public class MainActivity extends Activity {
         final Board b = board().copy();
         final int level = elo;
         background(new Job() { public Runnable run() throws Exception {
-            final String u = engine().botMove(b, level, 600);
+            final String u = engine().botMove(b, level, 250);
             return new Runnable() { public void run() {
                 push(board().find(u));
                 String over = Coach.result(board(), keys());
