@@ -1,0 +1,29 @@
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Распаковать архив, если загружен zip
+        run: if [ -f chesscoach.zip ]; then unzip -o chesscoach.zip -x '.github/*'; fi
+      - name: Скачать Stockfish
+        run: |
+          curl -fsSL -o sf.tar https://github.com/official-stockfish/Stockfish/releases/download/sf_17.1/stockfish-android-armv8.tar
+          tar xf sf.tar
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp stockfish/stockfish-android-armv8 app/src/main/jniLibs/arm64-v8a/libstockfish.so
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk chesscoach.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: chesscoach, path: chesscoach.apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: chesscoach.apk

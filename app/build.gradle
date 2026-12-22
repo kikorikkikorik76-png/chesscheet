@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' version '8.5.2' }
+
+android {
+    namespace 'com.chesscoach.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.chesscoach.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += '**/libstockfish.so' } }
+}
